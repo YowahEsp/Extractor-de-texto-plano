@@ -144,14 +144,15 @@
     </div>
   </section>
 
-  <footer>Versión 2.7 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.8 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.7';
+  var HID = '\u0001', HIDRE = /\u0001/g;
+  var ID = '__txx_panel__', VERSION = '2.8';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -247,7 +248,7 @@
   /* ---------- recorrido del DOM (un solo motor para texto y Markdown) ---------- */
   function Ctx(o, parent) {
     this.o = o; this.blocks = []; this.cur = '';
-    this.depth = parent ? parent.depth : 0; this.inHead = parent ? parent.inHead : false; this.ws = parent ? parent.ws : false;
+    this.depth = parent ? parent.depth : 0; this.inHead = parent ? parent.inHead : false; this.ws = parent ? parent.ws : false; this.hid = parent ? parent.hid : false;
   }
   Ctx.prototype.flush = function () { var s = clean(this.cur); this.cur = ''; if (s) this.blocks.push(s); };
   Ctx.prototype.sub = function () { return new Ctx(this.o, this); };
@@ -273,6 +274,20 @@
     if (srOnly(n)) return;
     var role = n.getAttribute('role') || '';
     if (role === 'status' || role === 'progressbar') return;
+    if (o.hidden && !ctx.hid && n.isConnected && BLOCK_TAGS.test(t) && !shown(n)) {
+      /* bloque oculto: se marca para poder quitarlo si es copia de algo visible (versión móvil, etc.) */
+      ctx.flush(); var b0 = ctx.blocks.length; ctx.hid = true;
+      try { visitCore(n, ctx, t, role); ctx.flush(); } finally { ctx.hid = false; }
+      for (var bi = b0; bi < ctx.blocks.length; bi++) {
+        var bb = ctx.blocks[bi];
+        if (typeof bb === 'string') ctx.blocks[bi] = HID + bb; else bb.s = HID + bb.s;
+      }
+      return;
+    }
+    visitCore(n, ctx, t, role);
+  }
+  function visitCore(n, ctx, t, role) {
+    var o = ctx.o, md = o.fmt === 'md';
 
     if (t === 'iframe') {
       try { var d = n.contentDocument; if (d && d.body) asBlock(d.body, ctx); } catch (e) { /* otro dominio: inaccesible */ }
@@ -485,13 +500,18 @@
     return ctx.blocks.map(bs);
   }
   function dedupe(blocks) {
+    /* quita solo las copias ocultas de un texto que ya aparece (p. ej. la versión para móvil);
+       lo visible se conserva aunque se repita (el mismo comando ejecutado varias veces) */
+    function key(s) { return s.replace(HIDRE, '').replace(/\s+/g, ' ').toLowerCase(); }
     var seen = new Set();
+    blocks.forEach(function (s) { if (s.indexOf(HID) === -1) seen.add(key(s)); });
     return blocks.filter(function (s) {
-      var k = s.replace(/\s+/g, ' ').toLowerCase();
+      if (s.indexOf(HID) === -1) return true;
+      var k = key(s);
       if (k.length < 25) return true;
       if (seen.has(k)) return false;
       seen.add(k); return true;
-    });
+    }).map(function (s) { return s.replace(HIDRE, ''); });
   }
   function heading(fmt) {
     var f = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -501,8 +521,8 @@
       : title + '\nFuente: ' + location.href + ' · ' + f + '\n\n';
   }
   function compose(blocks, fmt, dd, head) {
-    var out = blocks.map(function (s) { return String(s).replace(/\n{3,}/g, '\n\n').trim(); }).filter(Boolean);
-    if (dd) out = dedupe(out);
+    var out = blocks.map(function (s) { return String(s).replace(/\n{3,}/g, '\n\n').trim(); }).filter(function (s) { return s.replace(HIDRE, ''); });
+    out = dd ? dedupe(out) : out.map(function (s) { return s.replace(HIDRE, ''); });
     return out.length ? (head ? heading(fmt) : '') + out.join('\n\n') : '';
   }
 
@@ -794,7 +814,10 @@
           } else if (c.k === 'more') clicks.set(c.el, 99); /* no hizo nada: no insistir */
         }
       }
-      snap();
+      /* resultado: la página tal como queda al final (con todas sus repeticiones, p. ej. el mismo comando
+         ejecutado varias veces) más lo que se recogió por el camino y ya no está (pestañas, paneles, listas virtuales) */
+      master.md = mergeInto(extract(scope, 'md', true, root), master.md);
+      master.txt = mergeInto(extract(scope, 'texto', true, root), master.txt);
     } finally {
       mo.disconnect();
       /* dejar la página como estaba */
