@@ -120,6 +120,13 @@
     <p>[K0] Texto que sigue a los desplegables.<span class="sr-only"> [SR] Texto solo para lectores de pantalla.</span></p>
   </section>
   <section>
+    <h2>11. Detalles que se abren en un panel lateral (fuera del contenido)</h2>
+    <div class="fila"><span>Detalle P1</span> <button type="button" class="lat" aria-expanded="false" data-p="1">Ver</button></div>
+    <div class="fila"><span>Detalle P2</span> <button type="button" class="lat" aria-expanded="false" data-p="2">Ver</button></div>
+    <p><button type="button" data-trampa="panel" aria-expanded="false" aria-label="Panel lateral">⇥</button> (botón de la interfaz)</p>
+    <div>Código con una línea por div: <code class="lineas"><div>let a = 1;</div><div>let b = 2; // [M1]</div></code></div>
+  </section>
+  <section>
     <h2>9. Listas, tablas, código y componentes</h2>
     <ul>
       <li>[L1] Primer elemento
@@ -140,6 +147,7 @@ console.log(total);</code></pre>
 </main>
 
 <div class="cookie-banner">[COOKIE] Usamos cookies. <button type="button" data-trampa="cookies2">Aceptar</button></div>
+<div id="lateral" class="lateral"></div>
 <footer>[PIE] Pie de página con aviso legal.</footer>
 </form>
 
@@ -210,6 +218,17 @@ console.log(total);</code></pre>
       b.parentElement.appendChild(box);
   }
   document.querySelectorAll('.montar').forEach(function (b) { b.onclick = montar; });
+  /* panel lateral exclusivo, fuera de <main> */
+  document.querySelectorAll('.lat').forEach(function (b) {
+    b.onclick = function () {
+      var open = b.getAttribute('aria-expanded') === 'true', pan = document.getElementById('lateral');
+      document.querySelectorAll('.lat').forEach(function (o) { o.setAttribute('aria-expanded', 'false'); });
+      pan.innerHTML = '';
+      if (open) return;
+      b.setAttribute('aria-expanded', 'true');
+      pan.innerHTML = '<h3>Detalle</h3><p>[P' + b.dataset.p + '] Texto del detalle ' + b.dataset.p + ', que solo aparece en el panel lateral al pulsar «Ver».</p>';
+    };
+  });
   /* componente con shadow DOM */
   customElements.define('tarjeta-info', class extends HTMLElement {
     constructor() {

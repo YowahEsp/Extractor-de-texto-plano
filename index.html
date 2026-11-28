@@ -143,14 +143,14 @@
     </div>
   </section>
 
-  <footer>Versión 2.1 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.2 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.1';
+  var ID = '__txx_panel__', VERSION = '2.2';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -162,6 +162,7 @@
   /* textos de botones que solo despliegan contenido */
   var MORE = /^(\+\s*)?(ver|leer|mostrar|cargar|show|read|see|view|load)\s+((las|los|el|la|the)\s+)?(\d+\s+)?(m[aá]s|todo|todos|todas|completo|completa|respuestas|comentarios|more|all|replies|full)\b|^(expandir|desplegar|ampliar|seguir leyendo|expand|more|m[aá]s|\.\.\.|…)$|^m[aá]s (informaci[oó]n|detalles)$/i;
   /* textos de botones que nunca se pulsan */
+  var UI = /\bpanel\b|sidebar|barra lateral|\bmen[uú]\b|navegaci|ajustes|settings|configuraci|preferencias|perfil|profile|\bcuenta\b|account|notificaci|filtr|idioma|language|\btema\b|theme|modo oscuro|dark mode|pantalla completa|full ?screen/i;
   var BAD = /cookie|consent|gdpr|\bacept|\brechaz|\bcompra|\bbuy\b|\bcart\b|carrito|cesta|checkout|\bpag(ar|o)\b|\bdon(ar|ate)\b|elimin|\bborrar|\bdelete|\bremove|cancel|\bsalir\b|cerrar sesi|iniciar sesi|\blog ?(in|out)\b|\bsign ?(in|out|up)\b|suscri|subscri|\bregistr(ar|ate|arse)\b|descarg|download|imprim|\bprint|compart|\bshare|\benviar|\bsubmit|\bsend\b|publicar|publish|guardar|\bsave\b|me gusta|\blike\b|\bseguir\b(?!\s+leyendo)|\bfollow|traduc|translat|idioma|language|reproduc|\bplay\b|denunci|\breport\b|\bvot(a|ar|e)\b|\bresponder\b|\breply\b/i;
 
   /* ---------- utilidades ---------- */
@@ -205,6 +206,12 @@
     if (r.width > 1 || r.height > 1 || (!r.width && !r.height && !n.getClientRects().length)) return false;
     var s = css(n);
     return !!s && s.position === 'absolute' && (s.overflow === 'hidden' || s.clip !== 'auto' || s.clipPath !== 'none');
+  }
+  function isMono(s) { return !!s && /mono|courier|consol|menlo/i.test(s.fontFamily || ''); }
+  function renderedText(n) { return (n.isConnected && shown(n) && n.innerText) || n.textContent || ''; }
+  function codeBlock(raw, ctx) {
+    ctx.flush(); var c = raw.replace(/^\n+|\s+$/g, '');
+    if (c) ctx.blocks.push(ctx.o.fmt === 'md' ? '```\n' + c + '\n```' : c);
   }
   function preWs(s) {
     return !!s && (/^(pre|break-spaces)/.test(s.whiteSpace) || /^(preserve|break-spaces)/.test(s.whiteSpaceCollapse || ''));
@@ -328,14 +335,11 @@
     if (md && /^(a|strong|b|em|i|code|kbd|s|del)$/.test(t)) { inlineFmt(n, t, ctx); return; }
 
     var cs2 = css(n);
+    if (preWs(cs2) && isMono(cs2) && !(n.parentElement && isMono(css(n.parentElement)))) {
+      var raw2 = renderedText(n);
+      if (raw2.indexOf('\n') !== -1) { codeBlock(raw2, ctx); return; }
+    }
     if (!ctx.ws && preWs(cs2)) {
-      var mono = /mono|courier|consol|menlo/i.test(cs2.fontFamily || '');
-      var raw2 = (n.isConnected && shown(n) && n.innerText) || n.textContent || '';
-      if (mono && raw2.indexOf('\n') !== -1) {
-        ctx.flush(); var code2 = raw2.replace(/^\n+|\s+$/g, '');
-        if (code2) ctx.blocks.push(md ? '```\n' + code2 + '\n```' : code2);
-        return;
-      }
       ctx.ws = true;
       try { visit2(n, ctx, role); } finally { ctx.ws = false; }
       return;
@@ -354,7 +358,11 @@
 
   function inlineFmt(n, t, ctx) {
     var s = ctx.sub();
-    if (t === 'code' || t === 'kbd') s.cur = n.textContent; else walk(n, s);
+    if (t === 'code' || t === 'kbd') {
+      var rc = renderedText(n);
+      if (rc.replace(/^\n+|\s+$/g, '').indexOf('\n') !== -1) { codeBlock(rc, ctx); return; }
+      s.cur = rc;
+    } else walk(n, s);
     if (s.blocks.length) { absorb(ctx, s); return; } /* p. ej. un enlace que envuelve bloques */
     var raw = s.cur, x = raw.replace(/[ \t\u00a0]+/g, ' ').trim();
     if (!x) { if (/\s/.test(raw)) ctx.cur += ' '; return; }
@@ -550,7 +558,7 @@
     if (role === 'tab') k = el.getAttribute('aria-selected') === 'true' ? null : 'tab';
     else if (el.getAttribute('aria-expanded') === 'false') {
       var hp = el.getAttribute('aria-haspopup');
-      if ((hp && hp !== 'false') || /^(combobox|menuitem|option|listbox)$/.test(role)) return null;
+      if ((hp && hp !== 'false') || /^(combobox|menuitem|option|listbox)$/.test(role) || UI.test(label)) return null;
       k = 'toggle';
     } else if ((t === 'button' || t === 'a' || role === 'button') && vis.length <= 40 &&
       (MORE.test(vis) || MORE.test(clean(el.getAttribute('aria-label') || '')))) k = 'more';
@@ -614,11 +622,16 @@
        del siguiente bloque que ambos tienen en común (así D2 queda detrás de D1, no delante) */
     if (!master.length) return snap.slice();
     var idx = new Map(), before = new Map(), added = new Set(), pending = [];
-    master.forEach(function (b, i) { if (!idx.has(b)) idx.set(b, i); });
+    master.forEach(function (b, i) { if (!idx.has(b)) idx.set(b, []); idx.get(b).push(i); });
     function put(i) { if (!pending.length) return; if (!before.has(i)) before.set(i, []); before.get(i).push.apply(before.get(i), pending); pending = []; }
     var lastHit = -1;
+    function at(b) { /* entre bloques repetidos, el primero que viene detrás del último encontrado */
+      var l = idx.get(b);
+      for (var k = 0; k < l.length; k++) if (l[k] > lastHit) return l[k];
+      return l[0];
+    }
     snap.forEach(function (b) {
-      if (idx.has(b)) { put(idx.get(b)); lastHit = idx.get(b); }
+      if (idx.has(b)) { var i = at(b); put(i); if (i > lastHit) lastHit = i; }
       else if (!added.has(b)) { added.add(b); pending.push(b); }
     });
     put(partial && lastHit >= 0 ? lastHit + 1 : master.length);
@@ -647,7 +660,7 @@
     var root = scope === 'completa' ? document.body : mainEl();
     var st = guards(), log = [], clicks = new Map(), tabOrig = new Map(), t0 = Date.now(), n = 0;
     var master = { md: [], txt: [] };
-    var zone = null;
+    var zone = null, zoneOut = null;
     function snap(where) {
       var r = where || root, part = r !== root;
       master.md = mergeInto(master.md, extract(scope, 'md', true, r), part);
@@ -664,7 +677,9 @@
         if (r.type === 'characterData' || r.addedNodes.length) {
           dirty = true;
           var tg = r.target.nodeType === 1 ? r.target : r.target.parentNode;
-          if (tg && tg.nodeType === 1) zone = zone ? lca(zone, tg) : tg;
+          if (!tg || tg.nodeType !== 1 || tg === host) continue;
+          if (root.contains(tg)) zone = zone ? lca(zone, tg) : tg;
+          else zoneOut = zoneOut ? lca(zoneOut, tg) : tg;
         }
       }
     });
@@ -682,7 +697,7 @@
           var c = cs[i];
           if (kind(c.el) !== c.k) continue; /* cambió tras otro clic */
           clicks.set(c.el, (clicks.get(c.el) || 0) + 1);
-          dirty = false; zone = null; lastMut = Date.now();
+          dirty = false; zone = zoneOut = null; lastMut = Date.now();
           if (c.k === 'details') c.el.open = true;
           else {
             if (c.k === 'tab') {
@@ -698,7 +713,17 @@
             /* solo la zona del clic y lo que la rodea, no toda la página */
             var z = zone && c.el.isConnected ? lca(zone, c.el) : null;
             if (z && z.parentElement && z !== root && root.contains(z)) z = z.parentElement;
-            snap(z && z !== document.documentElement && root.contains(z) ? z : null);
+            if (zone || !zoneOut) snap(z && z !== document.documentElement && root.contains(z) ? z : null);
+            else if (zoneOut !== document.body && zoneOut !== document.documentElement && !zoneOut.contains(root) && zoneOut.isConnected) {
+              /* el texto ha aparecido fuera (panel lateral, ventana): se coloca tras el botón pulsado */
+              var row = c.el, own = tlen(c.el);
+              while (row && row !== root && tlen(row) <= own) row = row.parentElement;
+              ['md', 'texto'].forEach(function (f) {
+                var key = f === 'md' ? 'md' : 'txt';
+                var add = (row ? extract(scope, f, true, row) : []).concat(extract(scope, f, true, zoneOut));
+                master[key] = mergeInto(master[key], add, true);
+              });
+            }
           } else if (c.k === 'more') clicks.set(c.el, 99); /* no hizo nada: no insistir */
         }
       }
