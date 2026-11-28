@@ -144,14 +144,14 @@
     </div>
   </section>
 
-  <footer>Versión 2.6 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.7 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.6';
+  var ID = '__txx_panel__', VERSION = '2.7';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -164,6 +164,7 @@
   var MORE = /^(\+\s*)?(ver|leer|mostrar|cargar|show|read|see|view|load)\s+((las|los|el|la|the)\s+)?(\d+\s+)?(m[aá]s|todo|todos|todas|completo|completa|respuestas|comentarios|more|all|replies|full)\b|^(expandir|desplegar|ampliar|seguir leyendo|expand|more|m[aá]s|\.\.\.|…)$|^m[aá]s (informaci[oó]n|detalles)$/i;
   /* textos de botones que nunca se pulsan */
   var UI = /\bpanel\b|sidebar|barra lateral|\bmen[uú]\b|navegaci|ajustes|settings|configuraci|preferencias|perfil|profile|\bcuenta\b|account|notificaci|filtr|idioma|language|\btema\b|theme|modo oscuro|dark mode|pantalla completa|full ?screen/i;
+  var DANGER = /cookie|consent|gdpr|\bacept|\brechaz|\bcompra|\bbuy\b|carrito|checkout|\bpag(ar|o)\b|elimin|\bborrar|\bdelete|\bremove|cerrar sesi|iniciar sesi|\blog ?(in|out)\b|\bsign ?(in|out|up)\b|suscri|subscri|\benviar|\bsubmit|\bsend\b|publicar|publish/i;
   var BAD = /cookie|consent|gdpr|\bacept|\brechaz|\bcompra|\bbuy\b|\bcart\b|carrito|cesta|checkout|\bpag(ar|o)\b|\bdon(ar|ate)\b|elimin|\bborrar|\bdelete|\bremove|cancel|\bsalir\b|cerrar sesi|iniciar sesi|\blog ?(in|out)\b|\bsign ?(in|out|up)\b|suscri|subscri|\bregistr(ar|ate|arse)\b|descarg|download|imprim|\bprint|compart|\bshare|\benviar|\bsubmit|\bsend\b|publicar|publish|guardar|\bsave\b|me gusta|\blike\b|\bseguir\b(?!\s+leyendo)|\bfollow|traduc|translat|idioma|language|reproduc|\bplay\b|denunci|\breport\b|\bvot(a|ar|e)\b|\bresponder\b|\breply\b/i;
 
   /* ---------- utilidades ---------- */
@@ -543,30 +544,44 @@
     if (!ids.length) return false;
     return ids.every(function (e) { return e && e.getAttribute('aria-busy') !== 'true' && tlen(e) > 60; });
   }
-  function kind(el) {
-    if (!el.isConnected || inChrome(el)) return null;
+  function canClick(el) {
+    /* visible para pulsar: basta con que tenga caja (los botones que solo se ven al pasar el ratón cuentan) */
+    if (el.checkVisibility) return el.checkVisibility();
+    return el.getClientRects().length > 0;
+  }
+  function why(el) {
+    /* qué tipo de botón es y, si no se pulsa, por qué */
+    if (!el.isConnected) return { r: 'ya no está en la página' };
+    if (inChrome(el)) return { r: 'zona de navegación, cabecera, pie o ventana' };
     var t = el.localName, role = el.getAttribute('role') || '';
     if (t === 'details') {
-      if (el.open || !shown(el)) return null;
+      if (el.open) return { r: 'details ya abierto' };
+      if (!canClick(el)) return { r: 'details no visible' };
       var sm = el.querySelector(':scope > summary');
-      return tlen(el) - (sm ? tlen(sm) : 0) > 0 ? null : 'details'; /* ya está en la página: no hace falta abrirlo */
+      return tlen(el) - (sm ? tlen(sm) : 0) > 0 ? { r: 'details con el texto ya en la página' } : { k: 'details' };
     }
-    if (el.disabled || el.getAttribute('aria-disabled') === 'true' || !shown(el) || !safeTarget(el)) return null;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { r: 'desactivado' };
+    if (!canClick(el)) return { r: 'no visible' };
+    if (!safeTarget(el)) return { r: 'enlace a otra página o envío de formulario' };
     var vis = clean(el.innerText || el.textContent || '').replace(/\n+/g, ' ');
-    var label = vis + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '');
-    if (BAD.test(label)) return null;
+    var aria = clean(el.getAttribute('aria-label') || '');
+    var label = vis + ' ' + aria + ' ' + (el.getAttribute('title') || '');
     var k = null;
     if (role === 'tab') k = el.getAttribute('aria-selected') === 'true' ? null : 'tab';
     else if (el.getAttribute('aria-expanded') === 'false') {
       var hp = el.getAttribute('aria-haspopup');
-      if ((hp && hp !== 'false') || /^(combobox|menuitem|option|listbox)$/.test(role) || UI.test(label)) return null;
+      if ((hp && hp !== 'false') || /^(combobox|menuitem|option|listbox)$/.test(role)) return { r: 'abre un men\u00fa o lista' };
+      if (UI.test(label)) return { r: 'control de la interfaz' };
       k = 'toggle';
-    } else if ((t === 'button' || t === 'a' || role === 'button') && vis.length <= 40 &&
-      (MORE.test(vis) || MORE.test(clean(el.getAttribute('aria-label') || '')))) k = 'more';
-    if (!k) return null;
-    if (k !== 'more' && contentPresent(el)) return null; /* el texto ya está: «Incluir ocultos» lo recoge */
-    return k;
+    } else if ((t === 'button' || t === 'a' || role === 'button') && vis.length <= 40 && (MORE.test(vis) || MORE.test(aria))) k = 'more';
+    if (!k) return { r: el.getAttribute('aria-expanded') === 'true' ? 'ya abierto' : 'no es un desplegable' };
+    /* en desplegables con una etiqueta descriptiva larga («…, archivos compartidos») solo frenan las palabras peligrosas */
+    var long = k !== 'more' && label.trim().split(/\s+/).length > 4;
+    if ((long ? DANGER : BAD).test(label)) return { r: 'texto no seguro: ' + label.trim().slice(0, 40) };
+    if (k !== 'more' && contentPresent(el)) return { r: 'el texto ya est\u00e1 en la p\u00e1gina' };
+    return { k: k };
   }
+  function kind(el) { return why(el).k || null; }
   function candidates(root) {
     var seen = new Set(), out = [];
     deepAll(root, '[aria-expanded="false"], [role="tab"], details:not([open]), button, a, [role="button"]').forEach(function (el) {
@@ -838,7 +853,8 @@
     '.tog[aria-pressed="true"]{border-style:solid;border-color:#2e7d55;color:#7ee2b0;background:#12261d}.tog:disabled{opacity:.35}' +
     '.help{width:100%;font-size:11px;color:#8b98a5;margin-top:2px}' +
     '.st{display:none;align-items:center;gap:8px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#1b2533;border:1px solid #2f4a6e;font-size:12px}' +
-    '.st.on{display:flex}.st span{flex:1}' +
+    '.st.on{display:flex}.st span{flex:1}.tip{background:#2a2414;border-color:#6b5a1e;color:#f2dc9b}' +
+    '.go{cursor:pointer;border:none;background:#1f6feb;color:#fff;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600}' +
     '.stop{cursor:pointer;border:1px solid #6e3b3b;background:#3a1d1d;color:#ffb4b4;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600}' +
     'textarea{width:100%;height:200px;resize:vertical;background:#0c1117;color:#cdd6e0;border:1px solid #232c36;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55}' +
     'textarea:focus{outline:none;border-color:#3a82f6}' +
@@ -872,6 +888,9 @@
   var help = h('div', { class: 'help' });
   var stText = h('span'), stopBtn = h('button', { class: 'stop', text: 'Detener' });
   var st = h('div', { class: 'st' }, [stText, stopBtn]);
+  var tipText = h('span'), tipBtn = h('button', { class: 'go', text: 'Expandir' });
+  var tip = h('div', { class: 'st tip' }, [tipText, tipBtn]);
+  var infoBtn = h('button', { class: 'more', text: 'Informe t\u00e9cnico', title: 'Lista los botones desplegables de la p\u00e1gina y si se pulsan o no (para depurar)' });
   var ta = h('textarea', { spellcheck: 'false' });
   var cnt = h('span', { class: 'cnt' });
   var dl = h('button', { class: 'btn dl', text: 'Descargar' }), cp = h('button', { class: 'btn cp', text: 'Copiar' });
@@ -880,10 +899,10 @@
     h('div', { class: 'row' }, [h('span', { class: 'lbl', text: 'Ámbito' }),
       chip('Contenido', { s: 'principal' }, 'El contenido principal, sin menús ni pie'), chip('Página', { s: 'completa' }, 'Toda la página'), chip('Selección', { s: 'seleccion' }, 'Solo lo que tenías seleccionado')]),
     h('div', { class: 'row' }, [h('span', { class: 'lbl', text: 'Texto oculto' }),
-      chip('Solo visible', { h: 'no' }), chip('Incluir ocultos', { h: 'si' }), chip('Expandir', { h: 'expandir' }), help]),
+      chip('Solo visible', { h: 'no' }), chip('Incluir ocultos', { h: 'si' }), chip('Expandir', { h: 'expandir' }), help, infoBtn]),
     h('div', { class: 'row' }, [h('span', { class: 'lbl', text: 'Formato' }),
       chip('Texto plano', { f: 'texto' }), chip('Markdown', { f: 'md' }), h('button', { class: 'tog', 'data-head': '1', title: 'A\u00f1ade t\u00edtulo, direcci\u00f3n y fecha al principio' })]),
-    st, ta,
+    st, tip, ta,
     h('div', { class: 'ft' }, [cnt, dl, cp])])]);
   root.appendChild(card);
   (document.body || document.documentElement).appendChild(host);
@@ -926,15 +945,16 @@
         }
       }, 30);
     }
-    if (state.hid === 'si' && state.scope !== 'seleccion') {
-      var key2 = state.scope + state.format;
+    tip.classList.remove('on');
+    if (state.hid !== 'expandir' && state.scope !== 'seleccion') {
+      var key2 = state.scope + state.format + state.hid;
       setTimeout(function () { /* avisar de desplegables cuyo texto aún no está en la página */
-        if (busy || state.hid !== 'si' || state.scope + state.format !== key2) return;
+        if (busy || state.hid === 'expandir' || state.scope + state.format + state.hid !== key2) return;
         var k = candidates(state.scope === 'completa' ? document.body : mainEl()).length;
         if (k > 0) {
-          var b = h('button', { class: 'more', text: k + (k === 1 ? ' desplegable' : ' desplegables') + ' sin cargar: Expandir' });
-          b.onclick = function () { state.hid = 'expandir'; expCache = null; render(false); };
-          cnt.appendChild(document.createTextNode(' \u00b7 ')); cnt.appendChild(b);
+          tipText.textContent = 'Hay ' + k + (k === 1 ? ' desplegable cuyo texto' : ' desplegables cuyo texto') +
+            ' no est\u00e1 cargado en la p\u00e1gina: solo sale con Expandir.';
+          tip.classList.add('on');
         }
       }, 30);
     }
@@ -973,6 +993,30 @@
   $$('[data-f]').forEach(function (b) { b.onclick = function () { state.format = b.dataset.f; render(false); }; });
   $$('[data-head]')[0].onclick = function () { state.head = !state.head; render(false); };
   cp.onclick = doCopy;
+  tipBtn.onclick = function () { state.hid = 'expandir'; expCache = null; render(false); };
+  infoBtn.onclick = function () { if (busy) return; ta.value = diagnose(); count(ta.value, ' \u00b7 informe t\u00e9cnico'); };
+  function diagnose() {
+    var root = state.scope === 'completa' ? document.body : mainEl();
+    function desc(e) { return e ? e.localName + (e.id ? '#' + e.id : '') + (e.getAttribute('role') ? '[role=' + e.getAttribute('role') + ']' : '') : '-'; }
+    var L = ['Informe t\u00e9cnico \u00b7 Extractor de texto v' + VERSION, 'P\u00e1gina: ' + location.host + location.pathname,
+      'Navegador: ' + navigator.userAgent.replace(/^.*?\) /, ''),
+      '\u00c1mbito: ' + state.scope + ' \u2192 ' + desc(root) + ' (' + tlen(root) + ' car.; body ' + tlen(document.body) + ' car.; main: ' + (document.querySelector('main') ? tlen(document.querySelector('main')) + ' car.' : 'no hay') + ')', ''];
+    var els = deepAll(root, '[aria-expanded], [aria-controls], details, [data-state], button, [role="button"]');
+    var tally = {}, rows = [];
+    els.forEach(function (e) {
+      var w = why(e), key = w.k ? 'SE PULSA (' + w.k + ')' : w.r;
+      tally[key] = (tally[key] || 0) + 1;
+      if (rows.length < 60 && (w.k || e.hasAttribute('aria-expanded') || e.hasAttribute('aria-controls') || e.localName === 'details' || e.hasAttribute('data-state'))) {
+        var at = ['aria-expanded', 'aria-controls', 'aria-haspopup', 'role', 'data-state', 'type'].filter(function (a) { return e.hasAttribute(a); })
+          .map(function (a) { return a + '=' + String(e.getAttribute(a)).slice(0, 20); }).join(' ');
+        rows.push('- ' + key + ' | <' + e.localName + ' ' + at + '> | ' + clean((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')).replace(/\n+/g, ' ').slice(0, 50));
+      }
+    });
+    L.push('Resumen (' + els.length + ' botones):');
+    Object.keys(tally).forEach(function (k) { L.push('  ' + tally[k] + ' \u00d7 ' + k); });
+    L.push('', 'Detalle (hasta 60):');
+    return L.concat(rows).join('\n');
+  }
   stopBtn.onclick = function () { stop = true; stText.textContent = 'Deteniendo y dejando la página como estaba…'; };
   hd.querySelector('.x').onclick = function () { stop = true; host.remove(); };
   dl.onclick = function () {
