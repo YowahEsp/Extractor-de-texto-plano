@@ -143,14 +143,14 @@
     </div>
   </section>
 
-  <footer>Versión 2.2 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.3 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.2';
+  var ID = '__txx_panel__', VERSION = '2.3';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -364,7 +364,7 @@
       s.cur = rc;
     } else walk(n, s);
     if (s.blocks.length) { absorb(ctx, s); return; } /* p. ej. un enlace que envuelve bloques */
-    var raw = s.cur, x = raw.replace(/[ \t\u00a0]+/g, ' ').trim();
+    var raw = s.cur, x = clean(raw).replace(/\n+/g, ' ');
     if (!x) { if (/\s/.test(raw)) ctx.cur += ' '; return; }
     var w;
     if (t === 'a') { var h = linkHref(n); w = h && h !== x ? '[' + x + '](' + h + ')' : x; }
@@ -647,6 +647,10 @@
     /* quita versiones recortadas de un texto («Comienzo…») si al lado está el texto completo */
     function norm(s) { return s.replace(/\s+/g, ' ').trim().toLowerCase(); }
     var n = blocks.map(norm);
+    /* contadores que cambian mientras se recoge (un reloj «10min 27s», «10min 28s»…): solo el último */
+    var keyD = n.map(function (x) { return /\d/.test(x) && /[a-z\u00e0-\u00ff]/.test(x) && x.split(' ').length <= 4 ? x.replace(/\d+/g, '#') : null; });
+    blocks = blocks.filter(function (b, i) { return !(keyD[i] && keyD[i] === keyD[i + 1]); });
+    n = blocks.map(norm);
     return blocks.filter(function (b, i) {
       var x = n[i].replace(/(\s*(\u2026|\.\.\.)\s*|\s*(leer|ver|mostrar) m[a\u00e1]s\s*)+$/, '');
       if (x.length < 20) return true;
@@ -660,7 +664,8 @@
     var root = scope === 'completa' ? document.body : mainEl();
     var st = guards(), log = [], clicks = new Map(), tabOrig = new Map(), t0 = Date.now(), n = 0;
     var master = { md: [], txt: [] };
-    var zone = null, zoneOut = null;
+    var zone = null, zoneOut = null, exp0 = new Map();
+    document.querySelectorAll('[aria-expanded]').forEach(function (e) { exp0.set(e, e.getAttribute('aria-expanded')); });
     function snap(where) {
       var r = where || root, part = r !== root;
       master.md = mergeInto(master.md, extract(scope, 'md', true, r), part);
@@ -736,6 +741,9 @@
         if (log[j].k === 'details') e.open = false;
         else if (log[j].k === 'toggle' && e.getAttribute('aria-expanded') === 'true') { try { e.click(); } catch (x) { } await wait(40); }
       }
+      exp0.forEach(function (v, e) { /* se abrió como efecto secundario (p. ej. un panel lateral): cerrarlo */
+        if (v === 'false' && !clicks.has(e) && e.isConnected && e.getAttribute('aria-expanded') === 'true' && !e.getAttribute('aria-haspopup')) { try { e.click(); } catch (x) { } }
+      });
       tabOrig.forEach(function (tab) {
         if (tab && tab.isConnected && tab.getAttribute('aria-selected') !== 'true') { try { tab.click(); } catch (x) { } }
       });
