@@ -109,6 +109,7 @@
     <p><button type="button" data-trampa="compra">Ver más ofertas de compra</button></p>
     <p><button type="button" data-trampa="popup" aria-haspopup="menu" aria-expanded="false">Opciones</button></p>
     <p><a href="#/ruta" data-trampa="ruta">Ver más</a> (ruta de una app de una sola página)</p>
+    <p><button type="button" id="spa">Mostrar más</button> (botón de una web de una sola página que, en realidad, cambia de página)</p>
     <p class="estado" id="estado">Trampas pulsadas: ninguna</p>
   </section>
 
@@ -250,6 +251,12 @@ console.log(total);</code></pre>
         c.insertAdjacentHTML('beforeend', '<p>[Q5] Mensaje quinto, cargado al bajar.</p>'); }, 300); }
     });
   })();
+  /* botón que cambia de «página» sin recargar (como en las webs de una sola página) */
+  document.getElementById('spa').onclick = function () {
+    history.pushState({ spa: 1 }, '', 'otra-ruta');
+    document.querySelector('main').style.display = 'none';
+  };
+  window.addEventListener('popstate', function () { document.querySelector('main').style.display = ''; });
   /* componente con shadow DOM */
   customElements.define('tarjeta-info', class extends HTMLElement {
     constructor() {

@@ -144,7 +144,7 @@
     </div>
   </section>
 
-  <footer>Versión 2.9 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 3.0 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
@@ -152,7 +152,7 @@
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
   var HID = '\u0001', HIDRE = /\u0001/g;
-  var ID = '__txx_panel__', VERSION = '2.9';
+  var ID = '__txx_panel__', VERSION = '3.0';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -162,7 +162,7 @@
   var CHROME_ROLES = /^(navigation|complementary|contentinfo|banner|dialog|alertdialog|search|menubar|menu)$/;
   var JUNK = /(^|[\s_-])(cookies?|consent|gdpr|share|sharing|newsletter|advert|advertisement|related|breadcrumbs?)($|[\s_-])/i;
   /* textos de botones que solo despliegan contenido */
-  var MORE = /^(\+\s*)?(ver|leer|mostrar|cargar|show|read|see|view|load)\s+((las|los|el|la|the)\s+)?(\d+\s+)?(m[aá]s|todo|todos|todas|completo|completa|respuestas|comentarios|more|all|replies|full)\b|^(expandir|desplegar|ampliar|seguir leyendo|expand|more|m[aá]s|\.\.\.|…)$|^m[aá]s (informaci[oó]n|detalles)$/i;
+  var MORE = /^(\+\s*)?(ver|leer|mostrar|cargar|show|read|see|view|load)\s+((las|los|el|la|the)\s+)?(\d+\s+)?(m[aá]s|completo|completa|respuestas|comentarios|more|replies|full)\b|^(expandir|desplegar|ampliar|seguir leyendo|expand|more|m[aá]s|\.\.\.|…)$|^m[aá]s (informaci[oó]n|detalles)$/i;
   /* textos de botones que nunca se pulsan */
   var UI = /\bpanel\b|sidebar|barra lateral|\bmen[uú]\b|navegaci|ajustes|settings|configuraci|preferencias|perfil|profile|\bcuenta\b|account|notificaci|filtr|idioma|language|\btema\b|theme|modo oscuro|dark mode|pantalla completa|full ?screen/i;
   var DANGER = /cookie|consent|gdpr|\bacept|\brechaz|\bcompra|\bbuy\b|carrito|checkout|\bpag(ar|o)\b|elimin|\bborrar|\bdelete|\bremove|cerrar sesi|iniciar sesi|\blog ?(in|out)\b|\bsign ?(in|out|up)\b|suscri|subscri|\benviar|\bsubmit|\bsend\b|publicar|publish/i;
@@ -714,20 +714,51 @@
     root.querySelectorAll('*').forEach(function (e) { if (e.clientHeight > 150 && ok(e)) out.push(e); });
     return out.sort(function (x, y) { return y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth; }).slice(0, 3);
   }
+  function diffMerge(a, b) {
+    /* une dos capturas alineándolas (algoritmo de Myers): conserva el orden y las repeticiones de las dos */
+    if (!a.length) return b.slice();
+    if (!b.length) return a.slice();
+    var n = a.length, m = b.length, max = n + m, off = max + 1, v = new Int32Array(2 * max + 3), trace = [];
+    function get(tr, i) { return tr.arr[i - tr.lo]; }
+    function back(D) {
+      var x = n, y = m, out = [];
+      for (var d = D; d > 0; d--) {
+        var tr = trace[d], k = x - y;
+        var down = k === -d || (k !== d && get(tr, off + k - 1) < get(tr, off + k + 1));
+        var pk = down ? k + 1 : k - 1, px = get(tr, off + pk), py = px - pk;
+        while (x > px && y > py) { out.push(a[x - 1]); x--; y--; }
+        if (down) { out.push(b[y - 1]); y--; } else { out.push(a[x - 1]); x--; }
+      }
+      while (x > 0 && y > 0) { out.push(a[x - 1]); x--; y--; }
+      return out.reverse();
+    }
+    for (var d = 0; d <= max; d++) {
+      if (d > 1500) return mergeInto(a, b); /* demasiado distintas: unión por anclas */
+      trace.push({ lo: off - d - 1, arr: v.slice(off - d - 1, off + d + 2) });
+      for (var k = -d; k <= d; k += 2) {
+        var x = (k === -d || (k !== d && v[off + k - 1] < v[off + k + 1])) ? v[off + k + 1] : v[off + k - 1] + 1;
+        var y = x - k;
+        while (x < n && y < m && a[x] === b[y]) { x++; y++; }
+        v[off + k] = x;
+        if (x >= n && y >= m) return back(d);
+      }
+    }
+    return mergeInto(a, b);
+  }
   async function runExpand(scope, onStep) {
     var root = scope === 'completa' ? document.body : mainEl();
-    var st = guards(), log = [], clicks = new Map(), tabOrig = new Map(), t0 = Date.now(), n = 0;
-    var master = { md: [], txt: [] };
-    var zone = null, zoneOut = null, exp0 = new Map(), expLbl = new Map();
+    var st = guards(), clicks = new Map(), tabOrig = new Map(), t0 = Date.now(), n = 0, navFail = false;
+    var master = { md: [], txt: [] }, stepLog = [];
+    var zoneIn = false, zoneOut = null, exp0 = new Map(), expLbl = new Map();
     function lblOf(e) { return e.getAttribute('aria-label') || e.getAttribute('data-testid') || ''; }
     document.querySelectorAll('[aria-expanded]').forEach(function (e) {
       exp0.set(e, e.getAttribute('aria-expanded'));
       var l = lblOf(e); if (l) expLbl.set(l, expLbl.has(l) ? null : e.getAttribute('aria-expanded'));
     });
-    function snap(where) {
-      var r = where || root, part = r !== root;
-      master.md = mergeInto(master.md, extract(scope, 'md', true, r), part);
-      master.txt = mergeInto(master.txt, extract(scope, 'texto', true, r), part);
+    function snap() {
+      /* captura de todo el ámbito, alineada con lo ya recogido */
+      master.md = diffMerge(master.md, extract(scope, 'md', true, root));
+      master.txt = diffMerge(master.txt, extract(scope, 'texto', true, root));
     }
     function lca(a, b) {
       while (a && !a.contains(b)) a = a.parentNode && a.parentNode.nodeType === 11 ? a.parentNode.host : a.parentNode;
@@ -741,50 +772,26 @@
           dirty = true;
           var tg = r.target.nodeType === 1 ? r.target : r.target.parentNode;
           if (!tg || tg.nodeType !== 1 || tg === host) continue;
-          if (root.contains(tg)) zone = zone ? lca(zone, tg) : tg;
+          if (root.contains(tg)) zoneIn = true;
           else zoneOut = zoneOut ? lca(zoneOut, tg) : tg;
         }
       }
     });
-    stop = false;
-    try {
-      snap();
-      mo.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
-      /* 1) texto que se carga al desplazarse: historial de chats (arriba), listas largas y carga perezosa (abajo) */
-      var timeUp = function () { return stop || Date.now() - t0 > 180000; };
-      var scs = scrollers(root), steps = 0;
-      for (var si = 0; si < scs.length && !timeUp(); si++) {
-        var sc = scs[si], start = sc.scrollTop, grown = 0;
-        for (var up = 0; up < 15 && !timeUp(); up++) {
-          var h0 = sc.scrollHeight; dirty = false; lastMut = Date.now();
-          sc.scrollTop = 0; await settle(st, 500);
-          if (dirty) snap();
-          var g = sc.scrollHeight - h0; if (g > 0) grown += g;
-          onStep(n, 'Cargando lo anterior\u2026 ' + (++steps));
-          if (g <= 0) break;
-        }
-        var stepPx = Math.max(200, sc.clientHeight * 0.85), extra = 0;
-        for (var dn = 0; dn < 80 && !timeUp(); dn++) {
-          var before = sc.scrollTop; dirty = false; lastMut = Date.now();
-          sc.scrollTop = before + stepPx; await settle(st, 150);
-          if (dirty) snap();
-          onStep(n, 'Recorriendo la p\u00e1gina\u2026 ' + (++steps));
-          if (sc.scrollTop <= before + 1 && (!dirty || ++extra > 5)) break; /* final (o 5 cargas extra en listas infinitas) */
-        }
-        sc.scrollTop = start + grown;
-      }
-      /* 2) desplegables y botones «Ver más» */
-      outer: for (var round = 0; round < 12; round++) {
+    var timeUp = function () { return stop || n >= 400 || Date.now() - t0 > 180000; };
+    function page(u) { return u.split('#')[0]; }
+    async function clickLoop() {
+      /* pulsa los desplegables que haya ahora en la página (y los que aparezcan dentro), uno a uno */
+      for (var round = 0; round < 12 && !timeUp(); round++) {
         var cs = candidates(root).filter(function (c) {
           var k = clicks.get(c.el) || 0; return c.k === 'more' ? k < 10 : k === 0;
         });
-        if (!cs.length) break;
-        for (var i = 0; i < cs.length; i++) {
-          if (stop || n >= 400 || Date.now() - t0 > 180000) break outer;
+        if (!cs.length) return;
+        for (var i = 0; i < cs.length && !timeUp(); i++) {
           var c = cs[i];
           if (kind(c.el) !== c.k) continue; /* cambió tras otro clic */
           clicks.set(c.el, (clicks.get(c.el) || 0) + 1);
-          dirty = false; zone = zoneOut = null; lastMut = Date.now();
+          dirty = false; zoneIn = false; zoneOut = null; lastMut = Date.now();
+          var u0 = location.href;
           if (c.k === 'details') c.el.open = true;
           else {
             if (c.k === 'tab') {
@@ -793,39 +800,88 @@
             }
             try { c.el.click(); } catch (e) { }
           }
-          if (c.k !== 'more') log.push(c);
+          if (c.k !== 'more') stepLog.push(c);
           n++; onStep(n);
           await settle(st);
-          if (dirty) {
-            /* solo la zona del clic y lo que la rodea, no toda la página */
-            var z = zone && c.el.isConnected ? lca(zone, c.el) : null;
-            if (z && z.parentElement && z !== root && root.contains(z)) z = z.parentElement;
-            if (zone || !zoneOut) snap(z && z !== document.documentElement && root.contains(z) ? z : null);
-            else if (zoneOut !== document.body && zoneOut !== document.documentElement && !zoneOut.contains(root) && zoneOut.isConnected) {
-              /* el texto ha aparecido fuera (panel lateral, ventana): se coloca tras el botón pulsado */
-              var row = c.el, own = tlen(c.el);
-              while (row && row !== root && tlen(row) <= own) row = row.parentElement;
-              ['md', 'texto'].forEach(function (f) {
-                var key = f === 'md' ? 'md' : 'txt';
-                var add = (row ? extract(scope, f, true, row) : []).concat(extract(scope, f, true, zoneOut));
-                master[key] = mergeInto(master[key], add, true);
-              });
-            }
-          } else if (c.k === 'more') clicks.set(c.el, 99); /* no hizo nada: no insistir */
+          if (page(location.href) !== page(u0)) {
+            /* el clic ha cambiado de página dentro de la web: volver atrás y no tocar más ese botón */
+            clicks.set(c.el, 99);
+            try { history.back(); } catch (e) { }
+            await wait(400); await settle(st);
+            if (page(location.href) !== page(u0)) { navFail = true; stop = true; return; }
+            continue;
+          }
+          if (!dirty) { if (c.k === 'more') clicks.set(c.el, 99); continue; } /* no hizo nada: no insistir */
+          if (zoneIn || !zoneOut) snap();
+          else if (zoneOut !== document.body && zoneOut !== document.documentElement && !zoneOut.contains(root) && zoneOut.isConnected) {
+            /* el texto ha aparecido fuera (panel lateral, ventana): se coloca tras el botón pulsado */
+            var row = c.el, own = tlen(c.el);
+            while (row && row !== root && tlen(row) <= own) row = row.parentElement;
+            ['md', 'texto'].forEach(function (f) {
+              var key = f === 'md' ? 'md' : 'txt';
+              var add = (row ? extract(scope, f, true, row) : []).concat(extract(scope, f, true, zoneOut));
+              master[key] = mergeInto(master[key], add, true);
+            });
+          }
         }
       }
-      /* resultado: la página tal como queda al final (con todas sus repeticiones, p. ej. el mismo comando
-         ejecutado varias veces) más lo que se recogió por el camino y ya no está (pestañas, paneles, listas virtuales) */
-      master.md = mergeInto(extract(scope, 'md', true, root), master.md);
-      master.txt = mergeInto(extract(scope, 'texto', true, root), master.txt);
+    }
+    async function restoreStep() {
+      /* cerrar lo abierto en este tramo, para dejar la página como estaba */
+      for (var j = stepLog.length - 1; j >= 0; j--) {
+        var e = stepLog[j].el; if (!e.isConnected) continue;
+        if (stepLog[j].k === 'details') e.open = false;
+        else if (stepLog[j].k === 'toggle' && e.getAttribute('aria-expanded') === 'true') { try { e.click(); } catch (x) { } await wait(40); }
+      }
+      stepLog = [];
+    }
+    stop = false;
+    var scs = [], saved = [], grown = [];
+    try {
+      mo.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+      /* 1) cargar lo anterior (historial de un chat): subir hasta que no aparezca nada nuevo */
+      scs = scrollers(root); saved = scs.map(function (x) { return x.scrollTop; }); grown = scs.map(function () { return 0; });
+      var steps = 0;
+      for (var si = 0; si < scs.length && !timeUp(); si++) {
+        for (var up = 0; up < 15 && !timeUp(); up++) {
+          var h0 = scs[si].scrollHeight; lastMut = Date.now();
+          scs[si].scrollTop = 0; await settle(st, 500);
+          var g = scs[si].scrollHeight - h0; if (g > 0) grown[si] += g;
+          onStep(n, 'Cargando lo anterior… ' + (++steps));
+          if (g <= 0) break;
+        }
+      }
+      /* 2) recorrer de arriba abajo; en cada tramo, abrir los desplegables, capturar y volver a cerrarlos
+         (así funciona también en listas que solo pintan lo que está a la vista) */
+      var sc = scs[0] || null, extra = 0;
+      snap();
+      for (var dn = 0; dn < 150 && !timeUp(); dn++) {
+        await clickLoop();
+        await restoreStep();
+        if (!sc || timeUp()) break;
+        var before = sc.scrollTop; dirty = false; lastMut = Date.now();
+        sc.scrollTop = before + Math.max(200, sc.clientHeight * 0.85); await settle(st, 150);
+        if (dirty) snap();
+        onStep(n, 'Recorriendo la página… ' + (++steps) + ' · ' + n + ' desplegables');
+        if (sc.scrollTop <= before + 1) { /* al final: esperar un poco por si carga algo más (hasta 5 cargas extra en listas infinitas) */
+          if (!dirty) { await settle(st, 700); if (dirty) snap(); }
+          if (!dirty || ++extra > 5) break;
+        }
+      }
+      /* 3) las demás zonas desplazables (cajas dentro de la página): recorrerlas hasta abajo */
+      for (var sj = 1; sj < scs.length && !timeUp(); sj++) {
+        var s2 = scs[sj], ex2 = 0;
+        for (var d2 = 0; d2 < 60 && !timeUp(); d2++) {
+          var b2 = s2.scrollTop; dirty = false; lastMut = Date.now();
+          s2.scrollTop = b2 + Math.max(150, s2.clientHeight * 0.85); await settle(st, 150);
+          if (dirty) { snap(); await clickLoop(); await restoreStep(); }
+          if (s2.scrollTop <= b2 + 1) { if (!dirty) { await settle(st, 700); if (dirty) snap(); } if (!dirty || ++ex2 > 5) break; }
+        }
+      }
     } finally {
       mo.disconnect();
-      /* dejar la página como estaba */
-      for (var j = log.length - 1; j >= 0; j--) {
-        var e = log[j].el; if (!e.isConnected) continue;
-        if (log[j].k === 'details') e.open = false;
-        else if (log[j].k === 'toggle' && e.getAttribute('aria-expanded') === 'true') { try { e.click(); } catch (x) { } await wait(40); }
-      }
+      await restoreStep();
+      scs.forEach(function (x, i) { try { x.scrollTop = saved[i] + grown[i]; } catch (e) { } });
       /* lo que quedó abierto sin estarlo al empezar: paneles abiertos de rebote, o desplegables que la web
          volvió a crear al desplazarse (listas virtuales) y que ya no son los mismos botones que pulsamos */
       for (var pass = 0; pass < 4; pass++) {
@@ -845,7 +901,7 @@
       await wait(150);
       st.release();
     }
-    return { md: tidy(master.md), txt: tidy(master.txt), n: n };
+    return { md: tidy(master.md), txt: tidy(master.txt), n: n, navFail: navFail };
   }
 
   /* ---------- panel (Shadow DOM, sin innerHTML: funciona con Trusted Types y CSP estrictas) ---------- */
@@ -990,6 +1046,7 @@
     runExpand(scope, function (n, msg) { stText.textContent = msg || 'Abriendo desplegables\u2026 ' + n; }).then(function (r) {
       expCache = { scope: scope, md: r.md, txt: r.txt, n: r.n };
       setBusy(false); render(false);
+      if (r.navFail) cnt.textContent += ' \u00b7 se detuvo: un bot\u00f3n cambi\u00f3 de p\u00e1gina';
     }, function (err) {
       setBusy(false); state.hid = 'si'; render(false);
       cnt.textContent = 'No se pudo expandir: ' + (err && err.message ? err.message : err);
