@@ -18,6 +18,8 @@
   footer{margin-top:30px;color:#667;font-size:.9rem}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
   .codigo{font-family:ui-monospace,monospace;white-space:pre-wrap;background:#f4f6fa;display:block;padding:6px}
+  .chat{height:160px;overflow-y:auto;border:1px solid #ccd;padding:6px}
+  .relleno{height:400px}
   .estado{font-family:monospace;font-size:.85rem;color:#a33}
 </style>
 </head>
@@ -127,6 +129,10 @@
     <div>Código con una línea por div: <code class="lineas"><div>let a = 1;</div><div>let b = 2; // [M1]</div></code></div>
   </section>
   <section>
+    <h2>12. Conversación que carga lo anterior al subir y lo siguiente al bajar</h2>
+    <div id="chat" class="chat"><p>[Q3] Mensaje tercero.</p><p>[Q4] Mensaje cuarto.</p><div class="relleno"></div></div>
+  </section>
+  <section>
     <h2>9. Listas, tablas, código y componentes</h2>
     <ul>
       <li>[L1] Primer elemento
@@ -229,6 +235,17 @@ console.log(total);</code></pre>
       pan.innerHTML = '<h3>Detalle</h3><p>[P' + b.dataset.p + '] Texto del detalle ' + b.dataset.p + ', que solo aparece en el panel lateral al pulsar «Ver».</p>';
     };
   });
+  /* chat: al llegar arriba carga mensajes anteriores; al llegar abajo, uno nuevo */
+  (function () {
+    var c = document.getElementById('chat'), arriba = false, abajo = false;
+    c.scrollTop = 120;
+    c.addEventListener('scroll', function () {
+      if (c.scrollTop === 0 && !arriba) { arriba = true; setTimeout(function () {
+        c.insertAdjacentHTML('afterbegin', '<p>[Q1] Mensaje primero, cargado al subir.</p><p>[Q2] Mensaje segundo, cargado al subir.</p><div class="relleno"></div>'); }, 300); }
+      if (c.scrollTop + c.clientHeight >= c.scrollHeight - 2 && !abajo) { abajo = true; setTimeout(function () {
+        c.insertAdjacentHTML('beforeend', '<p>[Q5] Mensaje quinto, cargado al bajar.</p>'); }, 300); }
+    });
+  })();
   /* componente con shadow DOM */
   customElements.define('tarjeta-info', class extends HTMLElement {
     constructor() {

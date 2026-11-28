@@ -122,7 +122,8 @@
       («+12 bloques ocultos») y basta con pulsar el aviso.</span></div>
       <div><b>Incluir ocultos</b><span>Añade el texto que ya está en la página aunque no se vea: acordeones
       cerrados, pestañas, &lt;details&gt;, versiones para móvil (sin repetir lo duplicado). Es instantáneo y no toca nada.</span></div>
-      <div><b>Expandir</b><span>Para el texto que solo llega al hacer clic. Pulsa por ti los desplegables y los
+      <div><b>Expandir</b><span>Para el texto que solo llega al hacer clic o al desplazarse. Recorre la página para que
+      cargue lo anterior y lo siguiente (por ejemplo, los mensajes antiguos de un chat), pulsa por ti los desplegables y los
       «Ver más», espera a que cargue, lo recoge todo y deja la página como estaba. Se puede detener en cualquier momento.</span></div>
     </div>
     <p><b>Seguridad del modo Expandir.</b> Solo pulsa lo que la propia web marca como desplegable o pestaña y los botones
@@ -143,14 +144,14 @@
     </div>
   </section>
 
-  <footer>Versión 2.3 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.4 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.3';
+  var ID = '__txx_panel__', VERSION = '2.4';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -606,13 +607,14 @@
     };
     return st;
   }
-  function settle(st) {
+  function settle(st, minWait) {
+    var mw = minWait || 300;
     return new Promise(function (res) {
       var t0 = Date.now();
       (function tick() {
         var now = Date.now();
         var el = now - t0;
-        if (stop || el >= 4000 || (st.pending === 0 && now - lastMut >= 150 && (el >= 300 || (dirty && el >= 120)))) return res();
+        if (stop || el >= 4000 || (st.pending === 0 && now - lastMut >= 150 && (el >= mw || (dirty && el >= 120)))) return res();
         setTimeout(tick, 50);
       })();
     });
@@ -660,6 +662,19 @@
       return true;
     });
   }
+  function scrollers(root) {
+    /* zonas con barra de desplazamiento que contienen el contenido (o están dentro de él) */
+    var out = [], de = document.scrollingElement || document.documentElement;
+    function ok(e) {
+      if (!e || out.indexOf(e) !== -1 || e.id === ID) return false;
+      var s = css(e); if (!s) return false;
+      return (e === de || /(auto|scroll|overlay)/.test(s.overflowY)) && e.scrollHeight > e.clientHeight + 80 && e.clientHeight > 150;
+    }
+    for (var a = root; a; a = a.parentElement) if (ok(a)) out.push(a);
+    if (ok(de)) out.push(de);
+    root.querySelectorAll('*').forEach(function (e) { if (e.clientHeight > 150 && ok(e)) out.push(e); });
+    return out.sort(function (x, y) { return y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth; }).slice(0, 3);
+  }
   async function runExpand(scope, onStep) {
     var root = scope === 'completa' ? document.body : mainEl();
     var st = guards(), log = [], clicks = new Map(), tabOrig = new Map(), t0 = Date.now(), n = 0;
@@ -692,6 +707,30 @@
     try {
       snap();
       mo.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+      /* 1) texto que se carga al desplazarse: historial de chats (arriba), listas largas y carga perezosa (abajo) */
+      var timeUp = function () { return stop || Date.now() - t0 > 180000; };
+      var scs = scrollers(root), steps = 0;
+      for (var si = 0; si < scs.length && !timeUp(); si++) {
+        var sc = scs[si], start = sc.scrollTop, grown = 0;
+        for (var up = 0; up < 15 && !timeUp(); up++) {
+          var h0 = sc.scrollHeight; dirty = false; lastMut = Date.now();
+          sc.scrollTop = 0; await settle(st, 500);
+          if (dirty) snap();
+          var g = sc.scrollHeight - h0; if (g > 0) grown += g;
+          onStep(n, 'Cargando lo anterior\u2026 ' + (++steps));
+          if (g <= 0) break;
+        }
+        var stepPx = Math.max(200, sc.clientHeight * 0.85), extra = 0;
+        for (var dn = 0; dn < 80 && !timeUp(); dn++) {
+          var before = sc.scrollTop; dirty = false; lastMut = Date.now();
+          sc.scrollTop = before + stepPx; await settle(st, 150);
+          if (dirty) snap();
+          onStep(n, 'Recorriendo la p\u00e1gina\u2026 ' + (++steps));
+          if (sc.scrollTop <= before + 1 && (!dirty || ++extra > 5)) break; /* final (o 5 cargas extra en listas infinitas) */
+        }
+        sc.scrollTop = start + grown;
+      }
+      /* 2) desplegables y botones «Ver más» */
       outer: for (var round = 0; round < 12; round++) {
         var cs = candidates(root).filter(function (c) {
           var k = clicks.get(c.el) || 0; return c.k === 'more' ? k < 10 : k === 0;
@@ -887,7 +926,7 @@
     setBusy(true, 'Abriendo desplegables…');
     ta.value = ''; cnt.textContent = '';
     var scope = state.scope;
-    runExpand(scope, function (n) { stText.textContent = 'Abriendo desplegables… ' + n; }).then(function (r) {
+    runExpand(scope, function (n, msg) { stText.textContent = msg || 'Abriendo desplegables\u2026 ' + n; }).then(function (r) {
       expCache = { scope: scope, md: r.md, txt: r.txt, n: r.n };
       setBusy(false); render(false);
     }, function (err) {
