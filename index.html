@@ -144,14 +144,14 @@
     </div>
   </section>
 
-  <footer>Versión 2.5 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.6 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
 <script type="text/plain" id="src">(function () {
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
-  var ID = '__txx_panel__', VERSION = '2.5';
+  var ID = '__txx_panel__', VERSION = '2.6';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -184,7 +184,7 @@
     return display(el) === 'contents';
   }
   function clean(s) {
-    return String(s).replace(/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/g, '').replace(/[ \t\r\f\v\u00a0]+/g, ' ')
+    return String(s).replace(/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad\ue000-\uf8ff]/g, '').replace(/[ \t\r\f\v\u00a0]+/g, ' ')
       .split('\n').map(function (l) { return l.trim(); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   function kids(n) {
@@ -788,13 +788,19 @@
         if (log[j].k === 'details') e.open = false;
         else if (log[j].k === 'toggle' && e.getAttribute('aria-expanded') === 'true') { try { e.click(); } catch (x) { } await wait(40); }
       }
-      await wait(200);
-      document.querySelectorAll('[aria-expanded="true"]').forEach(function (e) {
-        /* se abrió como efecto secundario (p. ej. un panel lateral): cerrarlo */
-        if (clicks.has(e) || e.getAttribute('aria-haspopup') || e.id === ID) return;
-        var was = exp0.has(e) ? exp0.get(e) : expLbl.get(lblOf(e));
-        if (was === 'false') { try { e.click(); } catch (x) { } }
-      });
+      /* lo que quedó abierto sin estarlo al empezar: paneles abiertos de rebote, o desplegables que la web
+         volvió a crear al desplazarse (listas virtuales) y que ya no son los mismos botones que pulsamos */
+      for (var pass = 0; pass < 3; pass++) {
+        await wait(200);
+        var again = 0;
+        document.querySelectorAll('[aria-expanded="true"]').forEach(function (e) {
+          if (e.getAttribute('aria-haspopup') || e.id === ID || (exp0.has(e) && exp0.get(e) === 'true')) return;
+          var was = exp0.has(e) ? exp0.get(e) : expLbl.get(lblOf(e));
+          var ours = !exp0.has(e) && root.contains(e) && safeTarget(e) && !BAD.test(e.innerText || '') && !UI.test(lblOf(e));
+          if (was === 'false' || (was === undefined && ours)) { try { e.click(); again++; } catch (x) { } }
+        });
+        if (!again) break;
+      }
       tabOrig.forEach(function (tab) {
         if (tab && tab.isConnected && tab.getAttribute('aria-selected') !== 'true') { try { tab.click(); } catch (x) { } }
       });
