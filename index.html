@@ -144,7 +144,7 @@
     </div>
   </section>
 
-  <footer>Versión 2.8 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 2.9 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
@@ -152,7 +152,7 @@
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
   var HID = '\u0001', HIDRE = /\u0001/g;
-  var ID = '__txx_panel__', VERSION = '2.8';
+  var ID = '__txx_panel__', VERSION = '2.9';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -828,8 +828,8 @@
       }
       /* lo que quedó abierto sin estarlo al empezar: paneles abiertos de rebote, o desplegables que la web
          volvió a crear al desplazarse (listas virtuales) y que ya no son los mismos botones que pulsamos */
-      for (var pass = 0; pass < 3; pass++) {
-        await wait(200);
+      for (var pass = 0; pass < 4; pass++) {
+        await wait(pass < 3 ? 200 : 900); /* la última pasada, más tarde: hay webs que vuelven a pintar lo que estaba fuera de la vista */
         var again = 0;
         document.querySelectorAll('[aria-expanded="true"]').forEach(function (e) {
           if (e.getAttribute('aria-haspopup') || e.id === ID || (exp0.has(e) && exp0.get(e) === 'true')) return;
@@ -837,7 +837,7 @@
           var ours = !exp0.has(e) && root.contains(e) && safeTarget(e) && !BAD.test(e.innerText || '') && !UI.test(lblOf(e));
           if (was === 'false' || (was === undefined && ours)) { try { e.click(); again++; } catch (x) { } }
         });
-        if (!again) break;
+        if (!again && pass < 2) pass = 2; /* nada más que cerrar: saltar a la pasada tardía */
       }
       tabOrig.forEach(function (tab) {
         if (tab && tab.isConnected && tab.getAttribute('aria-selected') !== 'true') { try { tab.click(); } catch (x) { } }
