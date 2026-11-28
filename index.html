@@ -144,7 +144,7 @@
     </div>
   </section>
 
-  <footer>Versión 3.0 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 3.1 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
@@ -152,7 +152,7 @@
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
   var HID = '\u0001', HIDRE = /\u0001/g;
-  var ID = '__txx_panel__', VERSION = '3.0';
+  var ID = '__txx_panel__', VERSION = '3.1';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -777,7 +777,7 @@
         }
       }
     });
-    var timeUp = function () { return stop || n >= 400 || Date.now() - t0 > 180000; };
+    var timeUp = function () { return stop || n >= 800 || Date.now() - t0 > 360000; };
     function page(u) { return u.split('#')[0]; }
     async function clickLoop() {
       /* pulsa los desplegables que haya ahora en la página (y los que aparezcan dentro), uno a uno */
@@ -852,30 +852,25 @@
         }
       }
       /* 2) recorrer de arriba abajo; en cada tramo, abrir los desplegables, capturar y volver a cerrarlos
-         (así funciona también en listas que solo pintan lo que está a la vista) */
-      var sc = scs[0] || null, extra = 0;
+         (así funciona también en listas que solo pintan lo que está a la vista). Primero la zona con más
+         recorrido (la conversación o el artículo), después las demás. */
       snap();
-      for (var dn = 0; dn < 150 && !timeUp(); dn++) {
-        await clickLoop();
-        await restoreStep();
-        if (!sc || timeUp()) break;
-        var before = sc.scrollTop; dirty = false; lastMut = Date.now();
-        sc.scrollTop = before + Math.max(200, sc.clientHeight * 0.85); await settle(st, 150);
-        if (dirty) snap();
-        onStep(n, 'Recorriendo la página… ' + (++steps) + ' · ' + n + ' desplegables');
-        if (sc.scrollTop <= before + 1) { /* al final: esperar un poco por si carga algo más (hasta 5 cargas extra en listas infinitas) */
-          if (!dirty) { await settle(st, 700); if (dirty) snap(); }
-          if (!dirty || ++extra > 5) break;
-        }
-      }
-      /* 3) las demás zonas desplazables (cajas dentro de la página): recorrerlas hasta abajo */
-      for (var sj = 1; sj < scs.length && !timeUp(); sj++) {
-        var s2 = scs[sj], ex2 = 0;
-        for (var d2 = 0; d2 < 60 && !timeUp(); d2++) {
-          var b2 = s2.scrollTop; dirty = false; lastMut = Date.now();
-          s2.scrollTop = b2 + Math.max(150, s2.clientHeight * 0.85); await settle(st, 150);
-          if (dirty) { snap(); await clickLoop(); await restoreStep(); }
-          if (s2.scrollTop <= b2 + 1) { if (!dirty) { await settle(st, 700); if (dirty) snap(); } if (!dirty || ++ex2 > 5) break; }
+      if (!scs.length) { await clickLoop(); await restoreStep(); }
+      var order = scs.slice().sort(function (x, y) { return (y.scrollHeight - y.clientHeight) - (x.scrollHeight - x.clientHeight); });
+      for (var si2 = 0; si2 < order.length && !timeUp(); si2++) {
+        var sc = order[si2], extra = 0, stepsHere = 0;
+        for (var dn = 0; dn < 400 && !timeUp(); dn++) {
+          await clickLoop();
+          await restoreStep();
+          if (timeUp()) break;
+          var before = sc.scrollTop; dirty = false; lastMut = Date.now();
+          sc.scrollTop = before + Math.max(150, sc.clientHeight * 0.85); await settle(st, 150);
+          if (dirty) snap();
+          onStep(n, 'Recorriendo la p\u00e1gina\u2026 ' + (++steps) + ' \u00b7 ' + n + ' desplegables');
+          if (sc.scrollTop <= before + 1) { /* al final: esperar un poco por si carga algo más (hasta 5 cargas extra en listas infinitas) */
+            if (!dirty) { await settle(st, 700); if (dirty) snap(); }
+            if (!dirty || ++extra > 5) { await clickLoop(); await restoreStep(); break; }
+          }
         }
       }
     } finally {
