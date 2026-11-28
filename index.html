@@ -144,7 +144,7 @@
     </div>
   </section>
 
-  <footer>Versión 3.1 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
+  <footer>Versión 3.2 &middot; sin dependencias externas &middot; funciona sin conexión &middot; un solo archivo
   &middot; <a href="pruebas/">página de pruebas</a></footer>
 </div>
 
@@ -152,7 +152,7 @@
   'use strict';
   /* Extractor de texto v2 — https://yowahesp.github.io/Extractor-de-texto-plano/ */
   var HID = '\u0001', HIDRE = /\u0001/g;
-  var ID = '__txx_panel__', VERSION = '3.1';
+  var ID = '__txx_panel__', VERSION = '3.2';
   var old = document.getElementById(ID);
   if (old) { if (old.__txxStop) old.__txxStop(); old.remove(); return; }
 
@@ -843,12 +843,17 @@
       scs = scrollers(root); saved = scs.map(function (x) { return x.scrollTop; }); grown = scs.map(function () { return 0; });
       var steps = 0;
       for (var si = 0; si < scs.length && !timeUp(); si++) {
-        for (var up = 0; up < 15 && !timeUp(); up++) {
-          var h0 = scs[si].scrollHeight; lastMut = Date.now();
-          scs[si].scrollTop = 0; await settle(st, 500);
-          var g = scs[si].scrollHeight - h0; if (g > 0) grown[si] += g;
-          onStep(n, 'Cargando lo anterior… ' + (++steps));
-          if (g <= 0) break;
+        if (scs[si].scrollTop === 0) continue; /* ya está arriba: no hay nada anterior que cargar */
+        for (var up = 0, misses = 0; up < 60 && !timeUp(); up++) {
+          var h0 = scs[si].scrollHeight, grew = false; lastMut = Date.now();
+          scs[si].scrollTop = 0;
+          for (var wt = 0; wt < 17 && !stop; wt++) { /* hasta 2,5 s: muchas webs piden lo anterior al servidor */
+            await wait(150);
+            if (scs[si].scrollHeight !== h0 || scs[si].scrollTop > 0) { grew = true; break; }
+          }
+          if (grew) { await settle(st, 300); grown[si] += Math.max(0, scs[si].scrollHeight - h0); misses = 0; }
+          else if (++misses >= 2) break;
+          onStep(n, 'Cargando lo anterior\u2026 ' + (++steps));
         }
       }
       /* 2) recorrer de arriba abajo; en cada tramo, abrir los desplegables, capturar y volver a cerrarlos
