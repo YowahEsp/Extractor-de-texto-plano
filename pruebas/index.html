@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pruebas del Extractor de texto</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:20px;line-height:1.5;color:#1d2733}
+  .site-header{display:flex;gap:16px;align-items:center;border-bottom:1px solid #ccd;padding-bottom:8px}
+  .menu-movil{display:none}
+  section{border:1px solid #dde;border-radius:10px;padding:12px 16px;margin:16px 0}
+  section>h2{margin-top:0;font-size:1.1rem}
+  .acc-panel{display:none;padding:6px 10px;background:#f4f6fa}
+  .acc-panel.open{display:block}
+  [role=tab][aria-selected=true]{font-weight:700}
+  .solo-movil{display:none}
+  .cookie-banner{position:fixed;bottom:0;left:0;right:0;background:#222;color:#fff;padding:10px}
+  footer{margin-top:30px;color:#667;font-size:.9rem}
+  .estado{font-family:monospace;font-size:.85rem;color:#a33}
+</style>
+</head>
+<body>
+<!-- Toda la página va dentro de un formulario, como en las webs hechas con ASP.NET -->
+<form id="aspnet" action="otra-pagina.html" method="get">
+
+<header class="site-header">
+  <strong>Sitio de pruebas</strong>
+  <nav>
+    <a href="otra-pagina.html">Inicio</a> · <a href="otra-pagina.html">Contacto</a>
+    <button type="button" aria-expanded="false" data-trampa="menu" onclick="this.setAttribute('aria-expanded','true');document.getElementById('mm').style.display='block'">Menú</button>
+    <div id="mm" class="menu-movil"><a href="otra-pagina.html">[MENU] Enlace del menú</a></div>
+  </nav>
+</header>
+
+<main>
+<article>
+  <header>
+    <h1>Página de pruebas del extractor</h1>
+    <p>Cada bloque lleva una marca entre corchetes para comprobar qué se extrae.</p>
+  </header>
+
+  <section>
+    <h2>1. Texto visible</h2>
+    <div><i class="fa fa-star"></i> [V1] Texto visible dentro de un div con <strong>negrita</strong>, <em>cursiva</em> y un <a href="otra-pagina.html">enlace relativo</a>.</div>
+    <p>[V2] Párrafo normal con código <code>x = 2</code>.</p>
+    <p class="solo-escritorio">[H1] Este párrafo se repite en la versión móvil y en la de escritorio con el mismo texto.</p>
+    <div class="solo-movil"><p>[H1] Este párrafo se repite en la versión móvil y en la de escritorio con el mismo texto.</p></div>
+  </section>
+
+  <section>
+    <h2>2. Acordeón con el texto ya en la página (oculto con CSS)</h2>
+    <h3><button type="button" class="acc" aria-expanded="false" aria-controls="acc1">¿Pregunta A?</button></h3>
+    <div id="acc1" class="acc-panel">[A1] Respuesta del acordeón oculta con CSS: el contenido ya está en la página aunque no se vea.</div>
+    <h3><button type="button" class="acc" aria-expanded="false" aria-controls="acc2">¿Pregunta A2?</button></h3>
+    <div id="acc2" class="acc-panel">[A2] Otra respuesta oculta con CSS, también presente desde el principio en el código de la página.</div>
+  </section>
+
+  <section>
+    <h2>3. Acordeón que descarga el texto al abrirlo (y solo deja uno abierto)</h2>
+    <h3><button type="button" class="ajax" aria-expanded="false" aria-controls="aj1" data-url="fragmento-1.html">Desplegable B1</button></h3>
+    <div id="aj1" class="ajax-panel"></div>
+    <h3><button type="button" class="ajax" aria-expanded="false" aria-controls="aj2" data-url="fragmento-2.html">Desplegable B2</button></h3>
+    <div id="aj2" class="ajax-panel"></div>
+  </section>
+
+  <section>
+    <h2>4. Pestañas con los paneles ocultos</h2>
+    <div role="tablist">
+      <button type="button" role="tab" id="t1" aria-selected="true" aria-controls="p1">Pestaña C1</button>
+      <button type="button" role="tab" id="t2" aria-selected="false" aria-controls="p2">Pestaña C2</button>
+    </div>
+    <div role="tabpanel" id="p1" aria-labelledby="t1"><p>[C1] Contenido de la primera pestaña, visible al cargar la página.</p></div>
+    <div role="tabpanel" id="p2" aria-labelledby="t2" hidden><p>[C2] Contenido de la segunda pestaña, oculto con el atributo hidden.</p></div>
+  </section>
+
+  <section>
+    <h2>5. Pestañas que cambian el texto con JavaScript</h2>
+    <div role="tablist" id="jstabs">
+      <button type="button" role="tab" aria-selected="true" data-k="d1">Pestaña D1</button>
+      <button type="button" role="tab" aria-selected="false" data-k="d2">Pestaña D2</button>
+      <button type="button" role="tab" aria-selected="false" data-k="d3">Pestaña D3</button>
+    </div>
+    <div id="jspanel"><p>[D1] Texto de la pestaña D1, generado por JavaScript.</p></div>
+  </section>
+
+  <section>
+    <h2>6. Elementos &lt;details&gt;</h2>
+    <details><summary>Pregunta E1</summary>[E1] Texto suelto dentro de details, sin párrafo.</details>
+    <details><summary>Pregunta E2</summary><p>[E2] Párrafo de un details.</p>
+      <details><summary>Pregunta E3 (anidada)</summary><p>[E3] Párrafo de un details dentro de otro.</p></details>
+    </details>
+    <div hidden="until-found"><p>[I1] Texto con hidden="until-found", oculto pero encontrable con Ctrl+F.</p></div>
+  </section>
+
+  <section>
+    <h2>7. «Leer más»</h2>
+    <p id="lm">[F0] Comienzo de un texto largo… <button type="button" id="lmb">Leer más</button></p>
+  </section>
+
+  <section>
+    <h2>8. Trampas: el modo Expandir no debe pulsar nada de esto</h2>
+    <p><a href="otra-pagina.html" data-trampa="enlace">Ver más</a> (enlace a otra página)</p>
+    <p><button data-trampa="submit">Ver más</button> (botón que enviaría el formulario)</p>
+    <p><button type="button" data-trampa="cookies" aria-expanded="false">Aceptar cookies</button></p>
+    <p><button type="button" data-trampa="compra">Ver más ofertas de compra</button></p>
+    <p><button type="button" data-trampa="popup" aria-haspopup="menu" aria-expanded="false">Opciones</button></p>
+    <p><a href="#/ruta" data-trampa="ruta">Ver más</a> (ruta de una app de una sola página)</p>
+    <p class="estado" id="estado">Trampas pulsadas: ninguna</p>
+  </section>
+
+  <section>
+    <h2>9. Listas, tablas, código y componentes</h2>
+    <ul>
+      <li>[L1] Primer elemento
+        <ul><li>[L1a] Subelemento</li><li>[L1b] Otro subelemento</li></ul>
+      </li>
+      <li>[L2] Segundo elemento</li>
+    </ul>
+    <ol start="3"><li>[L3] Empieza en tres</li><li>[L4] Cuatro</li></ol>
+    <table>
+      <thead><tr><th>Materia</th><th>Horas</th></tr></thead>
+      <tbody><tr><td>[T1] Matemáticas</td><td>4</td></tr><tr><td>Lengua | Literatura</td><td>3</td></tr></tbody>
+    </table>
+    <pre><code class="language-js">const total = 2 + 3;
+console.log(total);</code></pre>
+    <tarjeta-info>[G2] Texto del documento que se muestra a través de un slot.</tarjeta-info>
+  </section>
+</article>
+</main>
+
+<div class="cookie-banner">[COOKIE] Usamos cookies. <button type="button" data-trampa="cookies2">Aceptar</button></div>
+<footer>[PIE] Pie de página con aviso legal.</footer>
+</form>
+
+<script>
+  /* registrar cualquier clic en una trampa */
+  var trampas = [];
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-trampa]');
+    if (t) { trampas.push(t.dataset.trampa); document.getElementById('estado').textContent = 'Trampas pulsadas: ' + trampas.join(', '); }
+  }, true);
+  window.__trampas = trampas;
+
+  /* acordeón CSS */
+  document.querySelectorAll('.acc').forEach(function (b) {
+    b.onclick = function () {
+      var p = document.getElementById(b.getAttribute('aria-controls')), open = b.getAttribute('aria-expanded') === 'true';
+      b.setAttribute('aria-expanded', String(!open)); p.classList.toggle('open', !open);
+    };
+  });
+  /* acordeón que descarga y solo deja uno abierto (borra el texto del otro) */
+  document.querySelectorAll('.ajax').forEach(function (b) {
+    b.onclick = function () {
+      var p = document.getElementById(b.getAttribute('aria-controls')), open = b.getAttribute('aria-expanded') === 'true';
+      document.querySelectorAll('.ajax').forEach(function (o) { o.setAttribute('aria-expanded', 'false'); document.getElementById(o.getAttribute('aria-controls')).innerHTML = ''; });
+      if (open) return;
+      b.setAttribute('aria-expanded', 'true');
+      fetch(b.dataset.url).then(function (r) { return r.text(); }).then(function (t) { p.innerHTML = t; });
+    };
+  });
+  /* pestañas con atributo hidden */
+  document.querySelectorAll('#t1, #t2').forEach(function (t) {
+    t.onclick = function () {
+      document.querySelectorAll('#t1, #t2').forEach(function (o) {
+        o.setAttribute('aria-selected', String(o === t));
+        document.getElementById(o.getAttribute('aria-controls')).hidden = o !== t;
+      });
+    };
+  });
+  /* pestañas que reescriben el panel */
+  var TXT = { d1: '[D1] Texto de la pestaña D1, generado por JavaScript.', d2: '[D2] Texto de la pestaña D2, que solo aparece al pulsarla.', d3: '[D3] Texto de la pestaña D3, que solo aparece al pulsarla.' };
+  document.querySelectorAll('#jstabs [role=tab]').forEach(function (t) {
+    t.onclick = function () {
+      document.querySelectorAll('#jstabs [role=tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === t)); });
+      document.getElementById('jspanel').innerHTML = '<p>' + TXT[t.dataset.k] + '</p>';
+    };
+  });
+  /* leer más con retraso */
+  document.getElementById('lmb').onclick = function () {
+    var b = this;
+    setTimeout(function () { b.insertAdjacentHTML('beforebegin', '[F1] continuación del texto que aparece al pulsar «Leer más». '); b.remove(); }, 200);
+  };
+  /* componente con shadow DOM */
+  customElements.define('tarjeta-info', class extends HTMLElement {
+    constructor() {
+      super();
+      var r = this.attachShadow({ mode: 'open' });
+      var p = document.createElement('p'); p.textContent = '[G1] Texto dentro del shadow DOM de un componente.';
+      r.appendChild(p); r.appendChild(document.createElement('slot'));
+    }
+  });
+</script>
+</body>
+</html>
